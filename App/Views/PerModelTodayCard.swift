@@ -33,6 +33,13 @@ struct PerModelTodayCard: View {
 
     private var rows: [ModelRow] { cached }
 
+    /// Per-model color shared by the donut and the table swatches.
+    /// Rebuilt alongside `cached` so both always read the same map —
+    /// previously the donut used Charts' automatic categorical palette
+    /// (assigned by order of appearance) while the swatches hashed the
+    /// model name, so the two could disagree.
+    @State private var swatchColors: [String: Color] = [:]
+
     private func refreshCache() {
         let totalTokens = aggregates.reduce(0) {
             $0 + $1.inputTokens + $1.outputTokens
@@ -51,6 +58,7 @@ struct PerModelTodayCard: View {
                 )
             }
             .sorted { $0.cost > $1.cost }
+        refreshSwatchColors()
     }
 
     /// Selected wedge in the donut. Bound via `chartAngleSelection`
@@ -137,7 +145,7 @@ struct PerModelTodayCard: View {
                 innerRadius: .ratio(0.62),
                 angularInset: 1.5
             )
-            .foregroundStyle(by: .value("Model", row.model))
+            .foregroundStyle(swatchColor(for: row.model))
             .cornerRadius(2)
             // Subtle highlight: opacity drops on non-hovered slices,
             // pinpointing the one under the cursor without changing
@@ -201,14 +209,34 @@ struct PerModelTodayCard: View {
         }
     }
 
+    private static let swatchPalette: [Color] = [
+        .blue, .green, .orange, .purple, .pink, .teal, .yellow, .red
+    ]
+
     /// Stable per-model color so the donut and table swatches line up
     /// across launches. Sum-of-unicode-scalars hash because Swift's
-    /// `Hasher` is randomized per process.
+    /// `Hasher` is randomized per process. Hash collisions probe to the
+    /// next free palette slot so two of today's models never share a
+    /// color; models are walked in name order so the assignment doesn't
+    /// shift as cost ordering changes during the day.
+    private func refreshSwatchColors() {
+        let palette = Self.swatchPalette
+        var taken = Set<Int>()
+        var assigned: [String: Color] = [:]
+        for model in cached.map(\.model).sorted() {
+            let scalarSum = model.unicodeScalars.reduce(0) { $0 + UInt32($1.value) }
+            var idx = Int(scalarSum % UInt32(palette.count))
+            if taken.count < palette.count {
+                while taken.contains(idx) { idx = (idx + 1) % palette.count }
+            }
+            taken.insert(idx)
+            assigned[model] = palette[idx]
+        }
+        swatchColors = assigned
+    }
+
     private func swatchColor(for model: String) -> Color {
-        let palette: [Color] = [.blue, .green, .orange, .purple, .pink, .teal, .yellow, .red]
-        let scalarSum = model.unicodeScalars.reduce(0) { $0 + UInt32($1.value) }
-        let idx = Int(scalarSum % UInt32(palette.count))
-        return palette[idx]
+        swatchColors[model] ?? .gray
     }
 }
 

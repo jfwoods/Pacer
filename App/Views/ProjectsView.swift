@@ -676,6 +676,10 @@ private struct ProjectsContent: View {
                     .opacity(hovered.map { $0.id == row.id ? 1.0 : 0.45 } ?? 1.0)
                 }
                 .frame(width: 160, height: 160)
+                // Pin the slice colors to the same palette the legend
+                // dots use — otherwise Charts picks its own categorical
+                // palette, whose order doesn't match `legendColor`.
+                .chartForegroundStyleScale(range: Self.legendPalette)
                 .chartLegend(.hidden)
                 .chartAngleSelection(value: $hoveredOverviewAngle)
                 .accessibilityLabel("Top 5 projects by \(overviewMetric.label)")
@@ -923,8 +927,11 @@ private struct ProjectsContent: View {
         }
     }
 
+    private static let legendPalette: [Color] = [
+        .blue, .green, .orange, .red, .purple, .pink, .teal, .yellow
+    ]
+
     private func legendColor(_ idx: Int) -> Color {
-        let palette: [Color] = [.blue, .green, .orange, .red, .purple, .pink, .teal, .yellow]
-        return palette[idx % palette.count]
+        Self.legendPalette[idx % Self.legendPalette.count]
     }
 }
